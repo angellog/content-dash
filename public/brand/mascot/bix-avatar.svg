@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="94 46 240 240" width="400" height="400">
+  <clipPath id="avclip"><circle cx="214" cy="166" r="120"/></clipPath>
+  <circle cx="214" cy="166" r="120" fill="#14120E"/>
+  <g clip-path="url(#avclip)">
+  <defs>
+    <g id="kick" stroke="#14120E" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M4,44 C2,22 8,6 28,4 L54,4 C64,4 68,12 74,18 C88,28 112,30 120,40 L122,46 Z" fill="#E8622A"/>
+      <path d="M52,9 L62,20 M60,7 L70,16 M50,16 L68,25" fill="none" stroke="#F2EFE6" stroke-width="3.4"/>
+      <path d="M96,30 C102,34 104,40 104,46" fill="none" stroke-width="3"/>
+      <path d="M0,44 L124,44 C130,52 126,66 112,66 L10,66 C0,66 -4,54 0,44 Z" fill="#F2EFE6"/>
+      <path d="M4,56 L120,56" fill="none" stroke-width="2.6"/>
+    </g>
+  </defs>
+
+  <ellipse cx="212" cy="578" rx="140" ry="11" fill="#14120E" opacity=".12"/>
+
+  <!-- track pants -->
+  <path d="M152,396 L268,396 L270,520 L228,520 L212,440 L198,520 L156,520 Z" fill="#14120E" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M160,404 L162,516 M262,404 L264,516" stroke="#E8622A" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- sneakers -->
+  <use href="#kick" transform="translate(116,508)"/>
+  <use href="#kick" transform="translate(222,508)"/>
+
+  <!-- right arm down, hand on hip -->
+  <path d="M276,282 C300,304 312,340 300,376" fill="none" stroke="#14120E" stroke-width="34" stroke-linecap="round"/>
+  <path d="M276,282 C300,304 312,340 300,376" fill="none" stroke="#F2EFE6" stroke-width="26" stroke-linecap="round"/>
+  <path d="M296,300 C310,326 314,350 306,372" fill="none" stroke="#E8622A" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="294" cy="384" r="17" fill="#F2EFE6" stroke="#14120E" stroke-width="4"/>
+
+  <!-- torso: cream track jacket, orange zip and collar -->
+  <path d="M146,276 C146,260 160,252 176,252 L244,252 C260,252 274,260 274,276 L270,404 L150,404 Z" fill="#F2EFE6" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M210,256 L210,402" stroke="#E8622A" stroke-width="5"/>
+  <path d="M206,300 L214,300" stroke="#14120E" stroke-width="3" stroke-linecap="round"/>
+  <path d="M150,384 L270,384" stroke="#E8622A" stroke-width="8"/>
+  <path d="M150,380 L270,380 M150,388 L270,388" stroke="#14120E" stroke-width="2.4"/>
+  <path d="M176,252 L210,276 L244,252" fill="#E8622A" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- left arm raised, waving -->
+  <path d="M152,280 C122,262 104,230 100,192" fill="none" stroke="#14120E" stroke-width="34" stroke-linecap="round"/>
+  <path d="M152,280 C122,262 104,230 100,192" fill="none" stroke="#F2EFE6" stroke-width="26" stroke-linecap="round"/>
+  <path d="M136,262 C118,246 108,226 104,204" fill="none" stroke="#E8622A" stroke-width="4" stroke-linecap="round"/>
+  <!-- mitten hand -->
+  <path d="M84,180 C80,160 88,146 100,146 C112,146 118,158 116,174 C122,166 132,168 130,178 C128,188 118,194 108,196 C94,198 86,192 84,180 Z" fill="#F2EFE6" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M74,150 C70,158 70,166 74,174 M64,146 C58,158 58,170 64,182" fill="none" stroke="#14120E" stroke-width="3" stroke-linecap="round" opacity=".5"/>
+
+  <!-- BOX HEAD -->
+  <!-- side panel -->
+  <path d="M282,118 L314,100 L314,228 L282,248 Z" fill="#B9461A" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+  <!-- size label on side -->
+  <g transform="translate(288,170) skewY(-30)">
+    <rect x="0" y="0" width="20" height="28" fill="#F2EFE6" stroke="#14120E" stroke-width="2"/>
+    <path d="M4,6 L4,22 M8,6 L8,22 M11,6 L11,22 M15,6 L15,22" stroke="#14120E" stroke-width="1.6"/>
+  </g>
+  <!-- front face of box -->
+  <rect x="134" y="118" width="148" height="130" fill="#E8622A" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+  <!-- tissue paper peeking under the tilted lid -->
+  <path d="M138,120 C136,104 146,96 154,104 C156,90 170,88 174,100 C180,86 196,88 198,102 C206,94 220,98 220,110 C228,108 234,114 232,120 Z" fill="#FFFFFF" stroke="#14120E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M156,112 C160,106 164,104 168,106 M186,110 C190,104 196,102 200,106" fill="none" stroke="#C9C3B6" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- lid, tilted like a cap -->
+  <g transform="rotate(7 290 120)">
+    <path d="M126,92 L158,72 L322,72 L290,92 Z" fill="#F08A55" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M290,92 L322,72 L322,98 L290,120 Z" fill="#B9461A" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+    <rect x="126" y="92" width="164" height="28" fill="#E8622A" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M140,106 L276,106" stroke="#14120E" stroke-width="2.4" stroke-dasharray="7 6" opacity=".55"/>
+  </g>
+  <!-- face -->
+  <ellipse cx="184" cy="170" rx="17" ry="21" fill="#FFFFFF" stroke="#14120E" stroke-width="4"/>
+  <ellipse cx="236" cy="170" rx="17" ry="21" fill="#FFFFFF" stroke="#14120E" stroke-width="4"/>
+  <circle cx="189" cy="174" r="8" fill="#14120E"/>
+  <circle cx="241" cy="174" r="8" fill="#14120E"/>
+  <circle cx="192" cy="170" r="2.6" fill="#FFFFFF"/>
+  <circle cx="244" cy="170" r="2.6" fill="#FFFFFF"/>
+  <path d="M166,142 C174,136 186,136 194,140" fill="none" stroke="#14120E" stroke-width="4.4" stroke-linecap="round"/>
+  <path d="M226,138 C234,132 246,134 254,140" fill="none" stroke="#14120E" stroke-width="4.4" stroke-linecap="round"/>
+  <!-- grin -->
+  <path d="M180,204 C190,232 232,232 244,204 Z" fill="#14120E" stroke="#14120E" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M196,222 C204,214 222,214 230,222 C222,228 204,228 196,222 Z" fill="#E8543F"/>
+  <path d="M186,206 L238,206" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+  <!-- cheeks -->
+  <ellipse cx="160" cy="200" rx="10" ry="6" fill="#E8543F" opacity=".55"/>
+  <ellipse cx="262" cy="200" rx="10" ry="6" fill="#E8543F" opacity=".55"/>
+  <!-- neck shadow -->
+  <path d="M190,248 L230,248 L226,256 L194,256 Z" fill="#14120E"/>
+</g>
+  <circle cx="214" cy="166" r="116" fill="none" stroke="#E8622A" stroke-width="7"/>
+</svg>

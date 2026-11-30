@@ -1,0 +1,215 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const P = new URLSearchParams(location.search);
+const W = +(P.get('w')||1080), H = +(P.get('h')||1350);
+const CLEAR = P.get('bg') === 'none';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: CLEAR });
+renderer.setPixelRatio(2);
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.VSMShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 0.95;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = CLEAR ? null : new THREE.Color('#F4ECDF');
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+
+const camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 200);
+const tall = H / W > 1.5;
+camera.position.set(0.9, 4.4, tall ? 25 : 21);
+camera.lookAt(0, 3.7, 0);
+
+// ---------- lights ----------
+scene.add(new THREE.HemisphereLight('#fff6ea', '#5a4a40', 0.9));
+const key = new THREE.DirectionalLight('#fff3e2', 2.6);
+key.position.set(-3, 18, 9);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -9, right: 9, top: 12, bottom: -3, near: 1, far: 40 });
+key.shadow.radius = 14; key.shadow.blurSamples = 24; key.shadow.bias = -0.0004;
+scene.add(key);
+const rim = new THREE.DirectionalLight('#ffd9b8', 1.1); rim.position.set(8, 6, -4); scene.add(rim);
+const fill = new THREE.DirectionalLight('#ffffff', 0.5); fill.position.set(6, 3, 12); scene.add(fill);
+
+// ---------- materials ----------
+const vinyl = (c, r = 0.42, cc = 0.35) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, clearcoat: cc, clearcoatRoughness: 0.5 });
+const M = {
+  orange: vinyl('#E8622A'), orangeDark: vinyl('#C24E1D'), lid: vinyl('#EC6E36'),
+  cream: vinyl('#F2EDE2', 0.55, 0.2), white: vinyl('#FFFFFF', 0.35, 0.6), ink: vinyl('#1A1714', 0.4, 0.5),
+  pants: vinyl('#1E1B18', 0.62, 0.1), sole: vinyl('#F4EFE4', 0.5, 0.2), tissue: vinyl('#FFFFFF', 0.85, 0),
+  paper: new THREE.MeshStandardMaterial({ color: '#F5F1EA', roughness: 0.9 }),
+  paperBack: new THREE.MeshStandardMaterial({ color: '#E8E1D4', roughness: 0.95, side: THREE.DoubleSide }),
+};
+
+// ---------- floor (shadow only, seamless with the background) ----------
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.16 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+{
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(40,28,20,.42)'); g.addColorStop(0.55, 'rgba(40,28,20,.16)'); g.addColorStop(1, 'rgba(40,28,20,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false }));
+  blob.rotation.x = -Math.PI / 2; blob.position.set(0, 0.01, 0.75); scene.add(blob);
+}
+let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const FONT = '"Inter", "Helvetica Neue", Arial, sans-serif';
+function canvasPlane(w, h, px, draw, pos) {
+  const c = document.createElement('canvas'); c.width = Math.round(w * px); c.height = Math.round(h * px);
+  const x = c.getContext('2d'); draw(x, c.width, c.height);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false }));
+  m.position.copy(pos); scene.add(m); return m;
+}
+
+// ---------- helpers for the character ----------
+const UP = new THREE.Vector3(0, 1, 0);
+function limb(a, b, r, mat) {
+  const d = new THREE.Vector3().subVectors(b, a); const L = d.length();
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, L, 12, 24), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(UP, d.normalize());
+  m.castShadow = true; m.receiveShadow = true; bix.add(m); return m;
+}
+function stripe(a, b, r, off, mat) { // thin side stripe on a limb
+  const o = off.clone(); return limb(a.clone().add(o), b.clone().add(o), r, mat);
+}
+function rbox(w, h, d, r, mat, pos, rot) {
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 6, r), mat);
+  m.position.copy(pos); if (rot) m.rotation.set(...rot); m.castShadow = true; m.receiveShadow = true; return m;
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const bix = new THREE.Group(); scene.add(bix);
+
+// ---------- sneaker (generic low-top) ----------
+function sneaker(pos, rotY) {
+  const g = new THREE.Group();
+  const so = new THREE.Shape(); const sw = 0.96, sl = 1.9, sr = 0.46;
+  so.moveTo(-sw / 2 + sr, -sl / 2); so.lineTo(sw / 2 - sr, -sl / 2); so.quadraticCurveTo(sw / 2, -sl / 2, sw / 2, -sl / 2 + sr);
+  so.lineTo(sw / 2, sl / 2 - sr); so.quadraticCurveTo(sw / 2, sl / 2, sw / 2 - sr, sl / 2); so.lineTo(-sw / 2 + sr, sl / 2);
+  so.quadraticCurveTo(-sw / 2, sl / 2, -sw / 2, sl / 2 - sr); so.lineTo(-sw / 2, -sl / 2 + sr); so.quadraticCurveTo(-sw / 2, -sl / 2, -sw / 2 + sr, -sl / 2);
+  const soleGeo = new THREE.ExtrudeGeometry(so, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 4, curveSegments: 24 });
+  soleGeo.rotateX(Math.PI / 2); soleGeo.translate(0, 0.25, 0.1);
+  g.add(new THREE.Mesh(soleGeo, M.sole));
+  const treadGeo = soleGeo.clone(); treadGeo.scale(1.0, 0.25, 1.0); treadGeo.translate(0, -0.05, 0);
+  g.add(new THREE.Mesh(treadGeo, vinyl('#D9D1C2', 0.7, 0)));
+  const upper = new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 28), M.orange);
+  upper.scale.set(1.06, 0.86, 1.92); upper.position.set(0, 0.42, 0.02); g.add(upper);
+  const toe = new THREE.Mesh(new THREE.SphereGeometry(0.44, 40, 28), M.orange);
+  toe.scale.set(1.08, 0.66, 1.1); toe.position.set(0, 0.38, 0.52); g.add(toe);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.1, 16, 32), M.cream);
+  collar.rotation.x = Math.PI / 2; collar.position.set(0, 0.78, -0.4); g.add(collar);
+  const tongue = rbox(0.42, 0.34, 0.12, 0.06, M.cream, V(0, 0.86, -0.14), [0.5, 0, 0]); g.add(tongue);
+  for (let i = 0; i < 4; i++) {
+    const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.46, 6, 12), M.white);
+    l.rotation.z = Math.PI / 2; l.rotation.y = 0.16 * (i % 2 ? 1 : -1);
+    l.position.set(0, 0.8 - i * 0.07, -0.02 + i * 0.17); g.add(l);
+  }
+  g.position.copy(pos); g.rotation.y = rotY; g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  bix.add(g); return g;
+}
+
+// ---------- BIX ----------
+// torso (track jacket)
+const torsoC = V(0, 4.25, 0.55);
+const torso = rbox(1.75, 1.85, 1.15, 0.42, M.cream, torsoC, [-0.04, 0, 0]); bix.add(torso);
+bix.add(rbox(0.09, 1.7, 0.06, 0.03, M.orange, V(0, 4.28, 1.13), [-0.04, 0, 0]));          // zip
+bix.add(rbox(1.78, 0.2, 1.2, 0.09, M.orange, V(0, 3.45, 0.56), [-0.04, 0, 0]));           // hem band
+// collar
+const colL = rbox(0.62, 0.32, 0.22, 0.1, M.orange, V(-0.3, 5.12, 0.98), [-0.3, 0, 0.55]); bix.add(colL);
+const colR = rbox(0.62, 0.32, 0.22, 0.1, M.orange, V(0.3, 5.12, 0.98), [-0.3, 0, -0.55]); bix.add(colR);
+// neck
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.32, 24), M.ink); neck.position.set(0, 5.26, 0.6); bix.add(neck);
+
+// waving arm (Bix's right, screen left)
+const sL = V(-0.95, 4.8, 0.55), eL = V(-1.8, 5.4, 0.8), hL = V(-2.0, 6.3, 0.95);
+limb(sL, eL, 0.3, M.cream); limb(eL, hL, 0.28, M.cream);
+function band(a, b, t, r, mat) { const d = new THREE.Vector3().subVectors(b, a); const p = a.clone().add(d.clone().multiplyScalar(t)); const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.075, 12, 32), mat); m.position.copy(p); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()); bix.add(m); }
+band(eL, hL, 0.86, 0.285, M.orange); band(sL, eL, 0.15, 0.3, M.orange);
+// mitten hand, open palm
+const palm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 32, 24), M.white); palm.scale.set(0.95, 1.15, 0.55); palm.position.set(-2.05, 6.68, 1.0); palm.rotation.z = 0.25; palm.castShadow = true; bix.add(palm);
+const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.32, 8, 16), M.white); thumb.position.set(-1.67, 6.62, 1.05); thumb.rotation.z = -0.9; thumb.castShadow = true; bix.add(thumb);
+
+// gripping arm (screen right) resting on the torn edge
+const sR = V(0.95, 4.75, 0.55), eR = V(1.75, 4.05, 0.35), hR = V(1.12, 3.55, 0.75);
+limb(sR, eR, 0.3, M.cream); limb(eR, hR, 0.28, M.cream);
+const elbowR = new THREE.Mesh(new THREE.SphereGeometry(0.3, 24, 16), M.cream); elbowR.position.copy(eR); bix.add(elbowR);
+band(eR, hR, 0.8, 0.285, M.orange); band(sR, eR, 0.15, 0.3, M.orange);
+const fist = new THREE.Mesh(new THREE.SphereGeometry(0.34, 32, 24), M.white); fist.scale.set(1.1, 0.9, 0.95); fist.position.set(1.02, 3.5, 0.85); fist.castShadow = true; bix.add(fist);
+// legs: relaxed stance, weight on the right leg
+const legs = [
+  [V(-0.45, 3.3, 0.5), V(-0.58, 2.0, 0.62), V(-0.62, 0.72, 0.55), V(-0.66, 0, 0.72), -0.28],
+  [V(0.45, 3.3, 0.5), V(0.55, 2.0, 0.55), V(0.6, 0.72, 0.5), V(0.66, 0, 0.7), 0.22],
+];
+for (const [hp, kn, an, foot, ry] of legs) {
+  limb(hp, kn, 0.4, M.pants); limb(kn, an, 0.37, M.pants);
+  const kb = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 16), M.pants); kb.position.copy(kn); bix.add(kb);
+  band(kn, an, 0.86, 0.375, M.orange);
+  sneaker(foot, ry);
+}
+// hips block so the legs meet the jacket cleanly
+bix.add(rbox(1.62, 0.5, 1.0, 0.24, M.pants, V(0, 3.2, 0.52)));
+
+// ---------- BOX HEAD ----------
+const head = new THREE.Group(); head.position.set(0.05, 6.22, 0.62); head.rotation.set(-0.04, -0.22, 0.04); bix.add(head);
+const HW = 2.05, HH = 1.7, HD = 1.6;
+const box = rbox(HW, HH, HD, 0.1, M.orange, V(0, 0, 0)); head.add(box);
+// box edge seams
+const seam = rbox(HW + 0.01, 0.05, HD + 0.01, 0.02, M.orangeDark, V(0, -HH / 2 + 0.06, 0)); head.add(seam);
+// tissue paper puffs, peeking where the lid lifts
+for (let i = 0; i < 7; i++) {
+  const t = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26 + rnd() * 0.12, 1), M.tissue);
+  t.position.set(-0.85 + i * 0.22, HH / 2 + 0.12 + rnd() * 0.08, 0.35 - rnd() * 0.7); t.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+  t.scale.y = 0.7; t.castShadow = true; head.add(t);
+}
+// lid, tipped like a cap
+const lid = new THREE.Group(); lid.position.set(0.95, HH / 2 + 0.08, 0); lid.rotation.z = 0.17; head.add(lid);
+lid.add(rbox(HW + 0.16, 0.42, HD + 0.16, 0.08, M.lid, V(-HW / 2, 0.12, 0)));
+lid.add(rbox(HW + 0.17, 0.05, HD + 0.17, 0.02, M.orangeDark, V(-HW / 2, -0.07, 0)));
+// size label on side panel
+const label = canvasPlane(0.62, 0.8, 300, (x, w, h) => {
+  x.fillStyle = '#F4EFE4'; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#1A1714'; x.font = `800 ${h * 0.2}px ${FONT}`; x.textAlign = 'center'; x.fillText('42', w / 2, h * 0.28);
+  for (let i = 0; i < 14; i++) x.fillRect(w * 0.12 + i * w * 0.054, h * 0.42, (i % 3 ? 2 : 5), h * 0.42);
+}, V(0, 0, 0));
+scene.remove(label); label.position.set(HW / 2 + 0.012, -0.1, 0.15); label.rotation.y = Math.PI / 2; head.add(label);
+// face decals (brows, mouth, blush) on the front
+const face = canvasPlane(HW - 0.2, HH - 0.2, 400, (x, w, h) => {
+  x.lineCap = 'round';
+  x.fillStyle = 'rgba(232,84,63,.55)';
+  x.beginPath(); x.ellipse(w * 0.14, h * 0.66, w * 0.08, h * 0.055, 0, 0, 7); x.fill();
+  x.beginPath(); x.ellipse(w * 0.86, h * 0.66, w * 0.08, h * 0.055, 0, 0, 7); x.fill();
+  x.strokeStyle = '#1A1714'; x.lineWidth = h * 0.05;
+  x.beginPath(); x.moveTo(w * 0.22, h * 0.2); x.quadraticCurveTo(w * 0.32, h * 0.12, w * 0.42, h * 0.17); x.stroke();
+  x.beginPath(); x.moveTo(w * 0.58, h * 0.15); x.quadraticCurveTo(w * 0.69, h * 0.08, w * 0.79, h * 0.16); x.stroke();
+  // grin
+  x.fillStyle = '#1A1714';
+  x.beginPath(); x.moveTo(w * 0.3, h * 0.62); x.quadraticCurveTo(w * 0.5, h * 0.66, w * 0.7, h * 0.61);
+  x.quadraticCurveTo(w * 0.62, h * 0.93, w * 0.5, h * 0.93); x.quadraticCurveTo(w * 0.36, h * 0.93, w * 0.3, h * 0.62); x.fill();
+  x.fillStyle = '#E8543F'; x.beginPath(); x.ellipse(w * 0.5, h * 0.84, w * 0.1, h * 0.065, 0, 0, 7); x.fill();
+  x.fillStyle = '#FFFFFF'; x.beginPath(); x.moveTo(w * 0.33, h * 0.64); x.quadraticCurveTo(w * 0.5, h * 0.68, w * 0.67, h * 0.63); x.lineTo(w * 0.66, h * 0.69); x.quadraticCurveTo(w * 0.5, h * 0.73, w * 0.34, h * 0.69); x.fill();
+}, V(0, 0, 0));
+scene.remove(face); face.position.set(0, -0.02, HD / 2 + 0.012); head.add(face);
+// 3D eyes
+for (const ex of [-0.42, 0.42]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 24), M.white); eye.scale.set(0.85, 1.05, 0.45); eye.position.set(ex, 0.18, HD / 2 + 0.04); head.add(eye);
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 16), M.ink); pupil.scale.set(1, 1.1, 0.5); pupil.position.set(ex + 0.06, 0.13, HD / 2 + 0.15); head.add(pupil);
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), M.white); glint.position.set(ex + 0.1, 0.2, HD / 2 + 0.21); head.add(glint);
+}
+
+bix.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+renderer.render(scene, camera);
+window.__done = true;
+</script>
+</body></html>
