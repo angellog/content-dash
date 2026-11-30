@@ -11,9 +11,9 @@ const srv = http.createServer((req, res) => {
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: +w, height: +h } });
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
-  await p.goto(`http://127.0.0.1:${port}/scene.html?w=${w}&h=${h}`);
+  await p.goto(`http://127.0.0.1:${port}/${process.env.SCENE || 'scene.html'}?w=${w}&h=${h}${process.env.Q || ''}`);
   await p.waitForFunction('window.__done === true', null, { timeout: 120000 }).catch(e => errs.push('timeout'));
-  await p.screenshot({ path: out });
+  await p.screenshot({ path: out, omitBackground: (process.env.Q || '').includes('bg=none') });
   if (errs.length) console.log('ERRORS:', errs.join('\n'));
   await b.close(); srv.close();
 });
