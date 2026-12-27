@@ -1,0 +1,350 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+// Kiko: felt-doll FeetBit mascot in streetwear. ?bg=none for transparent, ?skin=brown for the alt skin tone.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const P = new URLSearchParams(location.search);
+const W = +(P.get('w') || 1080), H = +(P.get('h') || 1350);
+const CLEAR = P.get('bg') === 'none';
+const BROWN = P.get('skin') === 'brown';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: CLEAR });
+renderer.setPixelRatio(2);
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.VSMShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = CLEAR ? null : new THREE.Color('#F4ECDF');
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+
+const camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 200);
+camera.position.set(0.6, 4.3, 20.5);
+camera.lookAt(-0.15, 3.75, 0);
+
+// ---------- lights ----------
+scene.add(new THREE.HemisphereLight('#fff6ea', '#5a4a40', 0.9));
+const key = new THREE.DirectionalLight('#fff3e2', 2.7);
+key.position.set(-4, 17, 10);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -9, right: 9, top: 12, bottom: -3, near: 1, far: 40 });
+key.shadow.radius = 12; key.shadow.blurSamples = 24; key.shadow.bias = -0.0004;
+scene.add(key);
+const rim = new THREE.DirectionalLight('#ffd2ae', 1.3); rim.position.set(9, 7, -5); scene.add(rim);
+const fill = new THREE.DirectionalLight('#ffffff', 0.55); fill.position.set(6, 3, 12); scene.add(fill);
+
+// ---------- felt textures ----------
+let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+function fuzzCanvas(ribs = 0) {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 512, 512);
+  if (ribs) for (let i = 0; i < ribs; i++) {
+    const g = x.createLinearGradient(i * 512 / ribs, 0, (i + 1) * 512 / ribs, 0);
+    g.addColorStop(0, '#5a5a5a'); g.addColorStop(0.5, '#b4b4b4'); g.addColorStop(1, '#5a5a5a');
+    x.fillStyle = g; x.fillRect(i * 512 / ribs, 0, 512 / ribs + 1, 512);
+  }
+  for (let i = 0; i < 9000; i++) { // short fibres
+    const px = rnd() * 512, py = rnd() * 512, a = rnd() * 6.3, l = 2 + rnd() * 7;
+    x.strokeStyle = rnd() > 0.5 ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.22)'; x.lineWidth = 0.8;
+    x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+const fuzz = fuzzCanvas(); fuzz.repeat.set(3, 3);
+const ribTex = fuzzCanvas(16); ribTex.repeat.set(4, 1);
+const felt = (c, o = {}) => new THREE.MeshPhysicalMaterial({
+  color: c, roughness: 0.95, sheen: 1, sheenRoughness: 0.45,
+  sheenColor: new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.45),
+  bumpMap: o.bump || fuzz, bumpScale: o.bs ?? 1.6,
+});
+const SKIN = BROWN ? '#8C5B3E' : '#EED8BC';
+const HAIR = BROWN ? '#1C1714' : '#B4582C';
+const M = {
+  orange: felt('#E8622A'), orangeRib: felt('#E8622A', { bump: ribTex, bs: 3 }), orangeDeep: felt('#C9501F'),
+  bone: felt('#F2EDE2'), boneDeep: felt('#E4DCCC'), charcoal: felt('#2C2825'), ink: felt('#1A1714'),
+  inkRib: felt('#1F1B18', { bump: ribTex, bs: 3 }), sock: felt('#FAF7F0', { bump: ribTex, bs: 2 }),
+  hair: felt(HAIR, { bs: 3 }),
+  skin: new THREE.MeshPhysicalMaterial({ color: SKIN, roughness: 0.62, clearcoat: 0.08, sheen: 0.4, sheenColor: new THREE.Color('#ffffff') }),
+  bead: new THREE.MeshPhysicalMaterial({ color: '#0E0C0B', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }),
+  nose: new THREE.MeshPhysicalMaterial({ color: BROWN ? '#B0614A' : '#EBA08F', roughness: 0.6 }),
+  rubber: new THREE.MeshPhysicalMaterial({ color: '#F4EFE4', roughness: 0.55, clearcoat: 0.15 }),
+  sole: new THREE.MeshPhysicalMaterial({ color: '#1C1916', roughness: 0.75 }),
+};
+
+// ---------- floor ----------
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.15 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+{
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(40,28,20,.45)'); g.addColorStop(0.55, 'rgba(40,28,20,.15)'); g.addColorStop(1, 'rgba(40,28,20,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false }));
+  blob.rotation.x = -Math.PI / 2; blob.position.set(0.6, 0.01, 0.4); scene.add(blob);
+}
+
+// ---------- helpers ----------
+const UP = new THREE.Vector3(0, 1, 0);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const kid = new THREE.Group(); scene.add(kid);
+const FONT = '"Inter", "Helvetica Neue", Arial, sans-serif';
+function add(m, parent = kid) { parent.add(m); return m; }
+function limb(a, b, r, mat, parent = kid) {
+  const d = new THREE.Vector3().subVectors(b, a); const L = d.length();
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, L, 12, 24), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(UP, d.normalize());
+  return add(m, parent);
+}
+function ball(p, r, mat, s, parent = kid) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 24), mat); m.position.copy(p); if (s) m.scale.set(...s); return add(m, parent);
+}
+function rbox(w, h, d, r, mat, pos, rot, parent = kid) {
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 6, r), mat);
+  m.position.copy(pos); if (rot) m.rotation.set(...rot); return add(m, parent);
+}
+function ring(a, b, t, r, tube, mat, parent = kid) { // torus around a limb at fraction t
+  const d = new THREE.Vector3().subVectors(b, a); const p = a.clone().add(d.clone().multiplyScalar(t));
+  const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 14, 36), mat);
+  m.position.copy(p); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()); return add(m, parent);
+}
+function puffChain(a, b, r, mat, n) { // quilted puffer sleeve: overlapping squashed spheres
+  const d = new THREE.Vector3().subVectors(b, a);
+  for (let i = 0; i <= n; i++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 24), mat);
+    m.position.copy(a).add(d.clone().multiplyScalar(i / n));
+    m.quaternion.setFromUnitVectors(UP, d.clone().normalize()); m.scale.set(1, 0.72, 1); add(m);
+  }
+}
+function texPlane(w, h, px, draw) {
+  const c = document.createElement('canvas'); c.width = Math.round(w * px); c.height = Math.round(h * px);
+  draw(c.getContext('2d'), c.width, c.height);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.9 }));
+}
+function basis(toe, up) { // rotation whose +Z = toe and +Y ~ up
+  const z = toe.clone().normalize(); const y = up.clone().sub(z.clone().multiplyScalar(up.dot(z))).normalize();
+  const x = new THREE.Vector3().crossVectors(y, z); return new THREE.Matrix4().makeBasis(x, y, z);
+}
+
+// ---------- chunky sneaker ----------
+const SW = 1.04, SL = 2.06;
+function stadium(w, l, r) {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2 + r, -l / 2); s.lineTo(w / 2 - r, -l / 2); s.quadraticCurveTo(w / 2, -l / 2, w / 2, -l / 2 + r);
+  s.lineTo(w / 2, l / 2 - r); s.quadraticCurveTo(w / 2, l / 2, w / 2 - r, l / 2); s.lineTo(-w / 2 + r, l / 2);
+  s.quadraticCurveTo(-w / 2, l / 2, -w / 2, l / 2 - r); s.lineTo(-w / 2, -l / 2 + r); s.quadraticCurveTo(-w / 2, -l / 2, -w / 2 + r, -l / 2);
+  return s;
+}
+function slab(w, l, r, h, y, mat) {
+  const g = new THREE.ExtrudeGeometry(stadium(w, l, r), { depth: h, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 4, curveSegments: 24 });
+  g.rotateX(Math.PI / 2); g.translate(0, y + h, 0); return new THREE.Mesh(g, mat);
+}
+function sneaker(matrix, pos) {
+  const g = new THREE.Group();
+  g.add(slab(SW, SL, 0.5, 0.12, 0.04, M.sole));                 // outsole
+  g.add(slab(SW, SL, 0.5, 0.3, 0.16, M.rubber));                // chunky midsole
+  g.add(slab(SW + 0.04, SL + 0.04, 0.52, 0.035, 0.3, M.ink));   // ink midsole line
+  // tread on the bottom: visible when he kicks
+  const tread = texPlane(SW, SL, 420, (x, w, h) => {
+    const r = w / 2; x.beginPath(); x.moveTo(0, r); x.arc(r, r, r, Math.PI, 0); x.lineTo(w, h - r); x.arc(r, h - r, r, 0, Math.PI); x.closePath(); x.clip();
+    x.fillStyle = '#26221E'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = '#3E3832'; x.lineWidth = w * 0.035;
+    for (let yy = -w; yy < h + w; yy += w * 0.16) { x.beginPath(); x.moveTo(0, yy); x.lineTo(w / 2, yy + w * 0.12); x.lineTo(w, yy); x.stroke(); }
+    x.fillStyle = '#E8622A'; x.beginPath(); x.arc(w / 2, h * 0.34, w * 0.2, 0, 7); x.fill();
+    x.fillStyle = '#F4EFE4'; x.font = `900 ${w * 0.17}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('FB', w / 2, h * 0.345);
+    x.fillStyle = '#E8622A'; x.beginPath(); x.ellipse(w / 2, h * 0.78, w * 0.26, h * 0.1, 0, 0, 7); x.fill();
+    x.fillStyle = '#26221E'; x.beginPath(); x.ellipse(w / 2, h * 0.78, w * 0.17, h * 0.06, 0, 0, 7); x.fill();
+  });
+  tread.rotation.x = Math.PI / 2; tread.scale.x = -1; tread.position.y = -0.002; tread.material.side = THREE.DoubleSide; g.add(tread);
+  // upper
+  const up = ball(V(0, 0.86, -0.05), 0.5, M.orange, [1.0, 0.86, 1.9], g);
+  ball(V(0, 0.7, 0.56), 0.46, M.bone, [1.06, 0.62, 1.05], g);               // toe cap
+  ball(V(0, 0.84, -0.6), 0.42, M.bone, [1.08, 0.86, 0.75], g);              // heel counter
+  const swoosh = rbox(0.1, 0.22, 1.15, 0.05, M.orangeDeep, V(0.5, 0.74, -0.05), [0, 0, 0], g); swoosh.visible = false; // (no side logo: brand rule)
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.13, 16, 32), M.ink); collar.rotation.x = Math.PI / 2 - 0.15; collar.position.set(0, 1.18, -0.42); g.add(collar);
+  rbox(0.46, 0.5, 0.14, 0.07, M.bone, V(0, 1.24, -0.12), [0.42, 0, 0], g);   // tongue
+  for (let i = 0; i < 4; i++) { // laces
+    const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.5, 6, 12), M.bone);
+    l.rotation.z = Math.PI / 2; l.rotation.y = 0.18 * (i % 2 ? 1 : -1); l.position.set(0, 1.18 - i * 0.08, -0.02 + i * 0.17); g.add(l);
+  }
+  // side patch with the FB mark (our own mark only)
+  for (const sx of [-1, 1]) {
+    const patch = texPlane(0.46, 0.26, 400, (x, w, h) => {
+      x.fillStyle = '#1A1714'; x.beginPath(); x.roundRect(0, 0, w, h, h * 0.4); x.fill();
+      x.fillStyle = '#F4EFE4'; x.font = `900 ${h * 0.62}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('FB', w / 2, h * 0.54);
+    });
+    patch.position.set(sx * 0.505, 0.86, -0.32); patch.rotation.y = sx * Math.PI / 2; g.add(patch);
+  }
+  g.applyMatrix4(matrix); g.position.add(pos);
+  add(g); return g;
+}
+const ANKLE_LOCAL = V(0, 1.15, -0.42);
+
+// ---------- pose ----------
+kid.rotation.z = -0.04;
+// standing leg (screen right)
+const standRot = basis(V(0.85, 0, 0.55), UP);
+const standPos = V(0.45, 0, 0.3);
+sneaker(standRot, standPos);
+const ankleR = ANKLE_LOCAL.clone().applyMatrix4(standRot).add(standPos);
+// kicking leg (screen left): sole turned to camera
+const kneeL = V(-1.22, 3.02, 0.55);
+const shinDir = V(-0.62, -0.62, 0.42).normalize();
+const ankleL = kneeL.clone().add(shinDir.clone().multiplyScalar(1.1));
+const kUp = shinDir.clone().negate(); const kToe = V(-0.75, 0.5, 0.45); kToe.sub(kUp.clone().multiplyScalar(kToe.dot(kUp)));
+const kickRot = basis(kToe, kUp);
+const kickPos = ankleL.clone().sub(ANKLE_LOCAL.clone().applyMatrix4(kickRot));
+sneaker(kickRot, kickPos);
+
+function leg(hip, knee, ankle, pocketSide) {
+  const cuffAt = ankle.clone().lerp(knee, 0.3);
+  limb(hip, knee, 0.52, M.charcoal); limb(knee, cuffAt, 0.47, M.charcoal); ball(knee, 0.53, M.charcoal);
+  ring(cuffAt, ankle, 0.0, 0.36, 0.17, M.inkRib);           // jogger cuff
+  limb(cuffAt, ankle, 0.27, M.sock); ring(cuffAt, ankle, 0.55, 0.27, 0.05, M.orange); // crew sock + stripe
+  // cargo pocket on the outer thigh
+  const d = new THREE.Vector3().subVectors(knee, hip).normalize();
+  const out = V(pocketSide, 0, 0.25).normalize();
+  const pk = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.62, 0.55, 4, 0.08), M.charcoal);
+  pk.position.copy(hip).lerp(knee, 0.58).add(out.clone().multiplyScalar(0.44));
+  pk.quaternion.setFromUnitVectors(UP, d); add(pk);
+  const flap = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.16, 0.6, 4, 0.06), M.ink);
+  flap.position.copy(pk.position).add(d.clone().multiplyScalar(-0.3)); flap.quaternion.copy(pk.quaternion); add(flap);
+  const tab = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.09, 0.14, 3, 0.03), M.orange);
+  tab.position.copy(flap.position).add(d.clone().multiplyScalar(-0.06)); tab.quaternion.copy(pk.quaternion); add(tab);
+}
+leg(V(0.42, 3.02, 0.05), V(0.62, 1.8, 0.22), ankleR, 1);
+leg(V(-0.42, 3.05, 0.1), kneeL, ankleL, -1);
+rbox(1.75, 0.62, 1.15, 0.28, M.charcoal, V(0, 3.05, 0.05));            // seat of the pants
+rbox(1.8, 0.16, 1.2, 0.08, M.orange, V(0, 3.28, 0.06));                 // waistband peeking
+
+// ---------- puffer jacket ----------
+const bands = [[3.42, 2.12], [3.92, 2.18], [4.42, 2.14], [4.88, 1.96]];
+for (const [y, w] of bands) rbox(w, 0.56, 1.5, 0.27, M.bone, V(0, y, 0.02));
+rbox(1.9, 1.9, 1.3, 0.4, M.boneDeep, V(0, 4.15, 0.0));                   // body under the puffs
+rbox(0.07, 1.82, 0.05, 0.025, M.ink, V(0.0, 4.15, 0.79));              // zip
+{ // embroidered chest patch
+  const p = texPlane(0.5, 0.5, 400, (x, w, h) => {
+    x.fillStyle = '#E8622A'; x.beginPath(); x.arc(w / 2, h / 2, w * 0.48, 0, 7); x.fill();
+    x.fillStyle = '#F4EFE4'; x.font = `900 ${h * 0.42}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('FB', w / 2, h * 0.53);
+  });
+  p.position.set(0.52, 4.5, 0.785); kid.add(p);
+}
+// hoodie under the jacket: hood bunched at the neck + drawstrings
+const hood = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.27, 18, 40), M.orange); hood.rotation.x = Math.PI / 2 - 0.25; hood.position.set(0, 5.18, 0.05); add(hood);
+ball(V(0, 5.2, -0.55), 0.62, M.orange, [1.25, 0.8, 0.8]);
+for (const sx of [-0.2, 0.2]) {
+  limb(V(sx, 5.0, 0.72), V(sx * 1.1, 4.45, 0.86), 0.035, M.bone);
+  ball(V(sx * 1.1, 4.4, 0.87), 0.06, M.ink);
+}
+ball(V(0, 5.32, 0.05), 0.4, M.skin, [1, 0.8, 1]);                      // neck
+
+// ---------- crossbody bag ----------
+{
+  const a = V(0.82, 5.0, 0.42), b = V(-0.78, 3.42, 0.95);
+  const d = new THREE.Vector3().subVectors(b, a); const L = d.length();
+  const strap = new THREE.Mesh(new RoundedBoxGeometry(0.17, L, 0.06, 3, 0.025), M.orange);
+  strap.position.copy(a).add(b).multiplyScalar(0.5); strap.quaternion.setFromUnitVectors(UP, d.clone().normalize()); add(strap);
+  const bag = rbox(0.95, 0.66, 0.36, 0.16, M.ink, V(-0.95, 3.3, 1.02), [0, 0.2, 0.12]);
+  rbox(0.97, 0.3, 0.38, 0.12, M.charcoal, V(-0.95, 3.52, 1.05), [0, 0.2, 0.12]);   // flap
+  rbox(0.12, 0.2, 0.08, 0.03, M.orange, V(-0.93, 3.42, 1.24), [0, 0.2, 0.12]);     // buckle tab
+  ball(V(-0.95, 3.32, 1.2), 0.05, M.bone);
+}
+
+// ---------- arms with peace signs ----------
+function arm(sh, el, wr, side) {
+  puffChain(sh, el, 0.43, M.bone, 3); puffChain(el, wr, 0.4, M.bone, 3);
+  const d = new THREE.Vector3().subVectors(wr, el).normalize();
+  const cuffP = wr.clone().add(d.clone().multiplyScalar(0.22));
+  ring(wr, cuffP, 0.5, 0.25, 0.12, M.inkRib);
+  // hand frame: y along forearm, z toward camera
+  const hand = new THREE.Group(); hand.applyMatrix4(basis(V(0, 0, 1), d).multiply(new THREE.Matrix4().makeRotationX(0)));
+  const m = new THREE.Matrix4(); { const y = d; const z = V(0, 0, 1).sub(y.clone().multiplyScalar(y.z)).normalize(); const x = new THREE.Vector3().crossVectors(y, z); m.makeBasis(x, y, z); }
+  hand.matrix.identity(); hand.quaternion.setFromRotationMatrix(m); hand.position.copy(wr).add(d.clone().multiplyScalar(0.42)); kid.add(hand);
+  ball(V(0, 0.08, 0), 0.27, M.skin, [1, 1.1, 0.75], hand);                      // palm
+  for (const s of [-1, 1]) {                                                    // index + middle in a V
+    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.44, 8, 16), M.skin);
+    f.position.set(s * 0.12, 0.5, 0.02); f.rotation.z = -s * 0.28; hand.add(f);
+  }
+  ball(V(side * -0.2, 0.06, 0.16), 0.12, M.skin, [1, 1.2, 1], hand);            // thumb over curled fingers
+  ball(V(side * 0.14, 0.18, 0.16), 0.1, M.skin, null, hand);
+}
+arm(V(-1.0, 4.7, 0.05), V(-1.95, 5.0, 0.25), V(-2.75, 5.3, 0.45), 1);
+arm(V(1.0, 4.75, 0.05), V(1.7, 5.45, 0.25), V(2.15, 6.3, 0.4), -1);
+
+// ---------- head ----------
+const head = new THREE.Group(); head.position.set(-0.05, 6.15, 0.15); head.rotation.set(0.04, 0.12, 0.13); kid.add(head);
+const HR = 1.05;
+{ // face painted onto the head sphere (front = u 0.25)
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const x = c.getContext('2d');
+  x.fillStyle = SKIN; x.fillRect(0, 0, 2048, 1024);
+  const U = u => u * 2048, Vv = th => th / Math.PI * 1024; // th: radians from the top
+  const cx = U(0.25);
+  // blush
+  x.fillStyle = BROWN ? 'rgba(200,80,64,.38)' : 'rgba(232,96,84,.42)';
+  for (const s of [-1, 1]) { const g = x.createRadialGradient(cx + s * 175, Vv(1.82), 0, cx + s * 175, Vv(1.82), 60); g.addColorStop(0, x.fillStyle); g.addColorStop(1, 'rgba(0,0,0,0)'); x.save(); x.fillStyle = g; x.beginPath(); x.arc(cx + s * 175, Vv(1.82), 60, 0, 7); x.fill(); x.restore(); }
+  // brows
+  x.strokeStyle = BROWN ? '#1C1714' : '#7A3A1E'; x.lineCap = 'round'; x.lineWidth = 13;
+  for (const s of [-1, 1]) { x.beginPath(); x.moveTo(cx + s * 70, Vv(1.12)); x.quadraticCurveTo(cx + s * 108, Vv(1.04), cx + s * 146, Vv(1.12)); x.stroke(); }
+  // big open grin
+  const mw = 150, top = Vv(1.83), bot = Vv(2.32);
+  x.fillStyle = '#3A1410';
+  x.beginPath(); x.moveTo(cx - mw, top - 6); x.quadraticCurveTo(cx, top + 26, cx + mw, top - 6); x.quadraticCurveTo(cx + mw * 0.75, bot, cx, bot); x.quadraticCurveTo(cx - mw * 0.75, bot, cx - mw, top - 6); x.fill();
+  x.save(); x.clip();
+  x.fillStyle = '#FFFFFF'; x.beginPath(); x.moveTo(cx - mw, top - 10); x.quadraticCurveTo(cx, top + 22, cx + mw, top - 10); x.lineTo(cx + mw, top + 26); x.quadraticCurveTo(cx, top + 62, cx - mw, top + 26); x.fill();
+  x.fillStyle = '#D9544A'; x.beginPath(); x.ellipse(cx, bot - 10, 70, 38, 0, 0, 7); x.fill();
+  x.restore();
+  x.strokeStyle = 'rgba(60,20,12,.5)'; x.lineWidth = 5;
+  for (const s of [-1, 1]) { x.beginPath(); x.arc(cx + s * (mw + 6), top - 4, 14, s > 0 ? -2.2 : -0.9, s > 0 ? -0.2 : 1.1, s < 0); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const mat = M.skin.clone(); mat.map = t; mat.color.set('#ffffff');
+  const hs = new THREE.Mesh(new THREE.SphereGeometry(HR, 64, 48), mat); hs.scale.set(1, 0.98, 0.95); head.add(hs);
+}
+const onHead = (az, el, r = HR) => V(Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r, Math.cos(az) * Math.cos(el) * r * 0.95);
+for (const s of [-1, 1]) {
+  const e = ball(onHead(s * 0.34, 0.06, HR - 0.03), 0.105, M.bead, [1, 1.15, 0.8], head);       // bead eyes
+  ball(onHead(s * 1.42, -0.04, HR + 0.0), 0.24, M.skin, [0.6, 1, 0.9], head);                   // ears
+}
+ball(onHead(0, -0.12, HR + 0.02), 0.11, M.nose, [1.15, 0.95, 0.9], head);                       // button nose
+// hair: soft clusters at the temples, under the beanie cuff
+for (const side of [-1, 1]) for (let i = 0; i < 16; i++) {
+  const az = side * (0.95 + rnd() * 0.5), el = 0.12 + rnd() * 0.22;
+  ball(onHead(az, el, HR + 0.01), 0.085 + rnd() * 0.04, M.hair, null, head);
+}
+// beanie: cuffed, slouched back, pom-pom
+const hat = new THREE.Group(); hat.position.set(0, 0.32, -0.04); hat.rotation.set(-0.24, 0, -0.06); head.add(hat);
+const cuff = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.26, 24, 64), M.orangeRib); cuff.rotation.x = Math.PI / 2; cuff.scale.set(1, 0.95, 1.5); hat.add(cuff);
+const dome = new THREE.Mesh(new THREE.SphereGeometry(1.1, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2), M.orangeRib); dome.scale.set(1, 1.18, 0.98); dome.position.y = 0.12; hat.add(dome);
+{ // woven FB label on the cuff
+  const lab = texPlane(0.46, 0.28, 400, (x, w, h) => {
+    x.fillStyle = '#1A1714'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = '#F4EFE4'; x.lineWidth = h * 0.06; x.strokeRect(h * 0.1, h * 0.1, w - h * 0.2, h - h * 0.2);
+    x.fillStyle = '#F4EFE4'; x.font = `900 ${h * 0.55}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('FB', w / 2, h * 0.54);
+  });
+  lab.position.set(0.35, 0.02, 1.32); lab.rotation.y = 0.27; hat.add(lab);
+}
+{ // pom-pom: cluster of felt balls
+  const pom = new THREE.Group(); pom.position.set(0.12, 1.5, -0.12); hat.add(pom);
+  for (let i = 0; i < 70; i++) {
+    const dir = V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.1 + rnd() * 0.07, 12, 10), rnd() > 0.3 ? M.orange : M.bone);
+    b.position.copy(dir.multiplyScalar(0.28 + rnd() * 0.14)); pom.add(b);
+  }
+  ball(V(0, 0, 0), 0.34, M.orange, null, pom);
+}
+
+kid.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+renderer.render(scene, camera);
+window.__done = true;
+</script>
+</body></html>
